@@ -1,0 +1,67 @@
+/* Blocky look with our own colors and shapes. Square corners everywhere. */
+@font-face { font-family: "Pixelify Sans"; src: url("/fonts/pixelify-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+20-2F, U+3A-FF; } /* no digits: its 5 looks like an 8 */
+:root {
+  --stone: #2b2724;
+  --panel: #3a3531;
+  --edge: #16130f;
+  --grass: #3f7a24;
+  --grass-dark: #2f5c1a;
+  --dirt: #6b4629;
+  --text: #f3efe4;
+  --muted: #cfc8ba;
+  --link: #b9e592;
+  --pixel: "Pixelify Sans", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--stone); color: var(--text); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.ground { padding: 0.9rem 1.2rem 1.1rem; background: var(--grass-dark); border-bottom: 14px solid var(--dirt); text-align: center; }
+.ground a { font-family: var(--pixel); }
+main { max-width: 640px; margin: 0 auto; padding: 1.2rem 1rem 2rem; }
+footer { max-width: 640px; margin: 0 auto; padding: 0 1rem 3rem; color: var(--muted); font-size: 0.95rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem; overflow-wrap: anywhere; }
+a { color: var(--link); }
+.ground a, footer a { display: inline-block; padding: 0.6rem 0; }
+h1, h2, legend { font-family: var(--pixel); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 2rem; }
+h2, legend { margin: 0; padding: 0; font-size: 1.4rem; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 0.95rem; }
+/* Stays in view, so "Saved" or a problem shows while you work further down the page. */
+#note { position: sticky; top: 0; z-index: 1; min-height: 1.5rem; margin: 0 0 0.6rem; padding: 0.5rem 0; background: var(--stone); }
+#note.problem { color: #ffc09f; }
+#view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+#view > form:not(.panel) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; min-width: 0; margin: 0; padding: 1rem; background: var(--panel); border: 3px solid var(--edge); }
+fieldset.panel legend { float: left; width: 100%; }
+.locked { border-color: #f2c744; }
+.headline { font-size: 1.2rem; font-weight: 700; color: #ffe08a; overflow-wrap: anywhere; }
+.rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.rows:empty { display: none; }
+.rows li, .choice, .line { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.rows li, .choice { padding: 0.6rem 0.7rem; background: var(--stone); border: 3px solid var(--edge); }
+.rows li.edit { display: grid; grid-template-columns: minmax(0, 1fr); }
+.voter { flex-wrap: wrap; }
+.voter .grow { flex-basis: 11rem; }
+.choice { min-height: 52px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--link); }
+.choice input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #6fbf4a; }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.grow > strong, .grow > .muted, .grow > code { display: block; }
+code { font: 0.95rem ui-monospace, Menlo, monospace; color: var(--link); }
+.yes { color: var(--link); font-weight: 700; }
+.face { position: relative; flex: none; width: 34px; height: 34px; border: 3px solid var(--edge); }
+.face::before { content: ""; position: absolute; top: 9px; left: 5px; width: 5px; height: 5px; background: var(--edge); box-shadow: 13px 0 var(--edge), 4px 8px var(--edge), 9px 8px var(--edge); }
+.track { display: block; height: 12px; margin-top: 0.3rem; background: var(--edge); }
+.bar { display: block; height: 100%; }
+label:not(.choice) { display: grid; gap: 0.25rem; font-size: 0.95rem; color: var(--muted); }
+input:not([type=radio]):not([type=checkbox]), textarea, select { width: 100%; min-height: 46px; padding: 0.5rem 0.7rem; border: 3px solid var(--edge); border-radius: 0; background: #1f1c19; color: var(--text); font: inherit; font-size: 17px; }
+textarea { resize: vertical; }
+#code { font-family: ui-monospace, Menlo, monospace; text-transform: uppercase; }
+.add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.6rem; }
+button, .button { min-height: 46px; padding: 0.4rem 1rem; border: 3px solid var(--edge); border-radius: 0; background: var(--grass); color: #fff; font: 700 1.05rem/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
+button:hover, .button:hover { background: var(--grass-dark); }
+button:disabled { background: #55504a; cursor: default; }
+.quiet { background: #55504a; font-size: 1rem; }
+.quiet:hover { background: #67615a; }
+.big { display: block; width: 100%; min-height: 60px; padding: 1rem; font-size: 1.25rem; }
+:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
