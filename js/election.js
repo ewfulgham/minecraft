@@ -6,6 +6,9 @@ const BLOCKS = {
   lapis: "#5b7fe0", amethyst: "#a884e8", pumpkin: "#e58a34", stone: "#a3a3a3"
 };
 
+// Firebase never says "no connection", it only keeps trying. So say it ourselves after 10 seconds.
+const SLOW = "Still loading. Check your connection. Some networks, like a school's, may block this page.";
+
 function startFirebase() {
   const app = firebase.initializeApp(window.FIREBASE_CONFIG);
   return { auth: firebase.auth(app), db: firebase.database(app) };
@@ -52,12 +55,13 @@ function inOrder(things) {
 }
 
 // The jobs people vote on this round, each with its candidates. A runoff has only the tied ones.
+// A job nobody runs for is left out, or it would block every vote.
 function ballotJobs(election) {
   const first = election.round === "r1";
   return inOrder(election.jobs).filter(function (job) { return first || (election.runoff || {})[job.id]; }).map(function (job) {
     const candidates = inOrder((election.candidates || {})[job.id]).filter(function (c) { return first || election.runoff[job.id][c.id]; });
     return { ...job, candidates: candidates };
-  });
+  }).filter(function (job) { return job.candidates.length; });
 }
 
 // Who won a job: the most votes in the last round that had this job. null when it has no results yet.

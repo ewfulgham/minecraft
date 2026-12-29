@@ -17,9 +17,10 @@
     "auth/network-request-failed": "No connection. Try again."
   };
   let auth, db, user = null, role = ""; // role: "", "helper" or "owner"
-  let election = null, loaded = false, voters = {}, voted = {}, helpers = {}, people = {}, signups = {}, signupLink = {};
+  let election = null, loaded = false, voters = {}, voted = {}, helpers = {}, people = null, signups = {}, signupLink = {};
   let watching = [], votedRef = null, votedRound = "";
-  let pressing = false, drawLater = false, release = 0;
+  let pressing = false, drawLater = false, release = 0, soon = 0, slow = 0;
+  let drawn = ""; // the stage on screen
 
   function say(text, isProblem) {
     note.textContent = text;
@@ -42,7 +43,7 @@
     say("Saving");
     return db.ref(DB).update(changes).then(function () { say(done); return true; }, function (err) {
       console.warn("Election: not saved", err);
-      draw();
+      drawSoon();
       say("Not saved (" + reason(err) + ").", true);
       return false;
     });
@@ -79,7 +80,7 @@
     return el("li", { className: "edit" },
       el("div", { className: "line" }, face(c.block), el("strong", { className: "grow" }, c.name),
         el("button", { type: "button", className: "quiet", ariaLabel: "Remove " + c.name, onclick: function () {
-          if (confirm("Remove " + c.name + " from " + job.name + "?")) save({ [path]: null }, c.name + " removed.");
+          if (confirm("Remove " + c.name + " from " + job.name + "?")) save({ [path]: null, ...backToWaiting([c]) }, c.name + " removed.");
         } }, "Remove")),
       field("Name", "name-" + c.id, c.name, 40, path + "/name", "Name"),
       field("What they promise", "pitch-" + c.id, c.pitch || "", 200, path + "/pitch", "Promise", true),
@@ -91,7 +92,7 @@
     return el("section", { className: "panel" },
       el("div", { className: "line" }, el("h2", { className: "grow" }, job.name),
         el("button", { type: "button", className: "quiet", ariaLabel: "Remove the job " + job.name, onclick: function () {
-          if (confirm("Remove the job " + job.name + " and its candidates?")) save({ ["election/jobs/" + job.id]: null, ["election/candidates/" + job.id]: null }, job.name + " removed.");
+          if (confirm("Remove the job " + job.name + " and its candidates?")) save({ ["election/jobs/" + job.id]: null, ["election/candidates/" + job.id]: null, ...backToWaiting(list) }, job.name + " removed.");
         } }, "Remove job")),
       el("ul", { className: "rows" }, ...list.map(function (c) { return candidateEditor(job, c); })),
       addForm("add-" + job.id, "New candidate for " + job.name, "Add", 40, function (name) {
@@ -147,11 +148,23 @@
     navigator.clipboard.writeText(link).then(function () { say("Sign-up link copied."); }, function () { say("Could not copy. The link is " + link, true); });
   }
 
+  function sameName(a, b) { return a.name.toLowerCase() === b.name.toLowerCase(); }
+
   // The jobs this sign-up can still be added to: not removed since, and nobody with the same name is in it already.
   function openJobs(s) {
     return inOrder(election.jobs).filter(function (j) {
-      return s.jobs[j.id] && !inOrder((election.candidates || {})[j.id]).some(function (c) { return c.name.toLowerCase() === s.name.toLowerCase(); });
+      return s.jobs[j.id] && !inOrder((election.candidates || {})[j.id]).some(function (c) { return sameName(c, s); });
     });
+  }
+
+  // When these candidates are removed, a sign-up with no candidate left goes back to waiting. Otherwise that person still reads "You are on the ballot".
+  function backToWaiting(gone) {
+    const all = inOrder(election.jobs).flatMap(function (j) { return inOrder((election.candidates || {})[j.id]); }), changes = {};
+    inOrder(signups).filter(function (s) { return s.added; }).forEach(function (s) {
+      const theirs = all.filter(function (c) { return sameName(c, s); });
+      if (theirs.length && theirs.every(function (c) { return gone.some(function (g) { return g.id === c.id; }); })) changes["signups/" + s.id + "/added"] = null;
+    });
+    return changes;
   }
   function addSignup(s) {
     const changes = { ["signups/" + s.id + "/added"]: true }, jobs = openJobs(s);
@@ -305,16 +318,18 @@
   }
 
   function helpersPanel() {
-    const list = Object.entries(people);
+    const known = Object.entries(people || {});
+    // Someone taken off Guide access can still be a helper. Show them too, or there is no box to untick.
+    const gone = people ? Object.keys(helpers).filter(function (uid) { return !people[uid]; }).map(function (uid) { return [uid, { name: "Not on Guide access anymore (" + uid.slice(0, 6) + ")" }]; }) : [];
     return el("section", { className: "panel" }, el("h2", {}, "Helpers"),
       el("p", { className: "muted" }, "A helper can set up the election and lock it."),
-      ...list.map(function ([uid, p]) {
+      ...known.concat(gone).map(function ([uid, p]) {
         const box = el("input", { type: "checkbox", id: "helper-" + uid, checked: helpers[uid] === true, onchange: function () {
           save({ ["managers/" + uid]: box.checked || null }, p.name + (box.checked ? " can now set up elections." : " is no longer a helper."));
         } });
         return el("label", { className: "choice" }, box, p.name);
       }),
-      list.length ? null : el("p", {}, "Add the person on the ", el("a", { href: "https://guides.niteckihq.com/admin/" }, "Guide access"), " page first."));
+      known.length ? null : el("p", {}, "Add the person on the ", el("a", { href: "https://guides.niteckihq.com/admin/" }, "Guide access"), " page first."));
   }
 
   function ownerPanels() {
@@ -345,9 +360,20 @@
     }, true);
   });
 
+  // Someone is in a text field. A redraw would replace the field: Safari then never saves the text, other browsers save half of it.
+  // An empty "add" field doesn't count, so a new name shows up right after you press Enter.
+  function typing() {
+    const f = document.activeElement;
+    return view.contains(f) && /^(text|textarea)$/.test(f.type) && (f.value !== "" || !f.id.startsWith("add-"));
+  }
+  view.addEventListener("focusout", function () { if (drawLater) drawSoon(); });
+  // Draw after the browser has moved to the next field, not in between.
+  function drawSoon() { clearTimeout(soon); soon = setTimeout(draw, 0); }
+
   function draw() {
-    drawLater = pressing;
-    if (pressing) return;
+    drawLater = pressing || !!(election && election.stage === drawn && typing());
+    if (drawLater) return;
+    drawn = role && loaded && election ? election.stage : "";
     drawAccount();
     if (!role) return redraw(view, user ? null : form);
     if (!loaded) return redraw(view);
@@ -400,7 +426,7 @@
   // Follow one path and redraw when it changes.
   function watch(path, take) {
     const ref = db.ref(DB + "/" + path);
-    ref.on("value", function (snap) { take(snap.val()); draw(); }, function (err) {
+    ref.on("value", function (snap) { take(snap.val()); drawSoon(); }, function (err) {
       console.warn("Election: can't read " + path, err);
       say("Could not read the election (" + reason(err) + ").", true);
     });
@@ -414,7 +440,7 @@
     votedRound = "";
     election = null;
     loaded = false;
-    voters = {}; voted = {}; helpers = {}; people = {}; signups = {}; signupLink = {};
+    voters = {}; voted = {}; helpers = {}; people = null; signups = {}; signupLink = {};
   }
 
   function start(newRole) {
@@ -435,7 +461,7 @@
     watch("signups", function (v) { signups = v || {}; });
     if (role !== "owner") return;
     watch("managers", function (v) { helpers = v || {}; });
-    db.ref("access").once("value").then(function (snap) { people = snap.val() || {}; draw(); }, function (err) { console.warn("Election: people list", err); });
+    db.ref("access").once("value").then(function (snap) { people = snap.val() || {}; drawSoon(); }, function (err) { console.warn("Election: people list", err); });
   }
 
   try {
@@ -450,18 +476,22 @@
     stopWatching();
     user = u && !u.isAnonymous ? u : null;
     role = "";
+    clearTimeout(slow);
     draw();
     if (!user) return say("Sign in to set up or run the election.");
     const uid = user.uid;
     say("Checking your account");
+    slow = setTimeout(function () { say(SLOW, true); }, 10000);
     // Only the owner may list the helpers. A helper can only see that he is one.
     db.ref(DB + "/managers").once("value").then(function () { return "owner"; }, function () {
       return db.ref(DB + "/managers/" + uid).once("value").then(function (snap) { return snap.val() === true ? "helper" : ""; });
     }).then(function (found) {
       if (!user || user.uid !== uid) return; // signed out while we checked
+      clearTimeout(slow);
       if (found) start(found);
       else say("This account can't manage elections. Ask the admin to add you.", true);
     }).catch(function (err) {
+      clearTimeout(slow);
       console.warn("Election: account not checked", err);
       say("Could not check your account (" + reason(err) + ").", true);
     });

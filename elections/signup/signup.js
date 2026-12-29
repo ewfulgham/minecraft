@@ -9,6 +9,7 @@
   let db, id = "", election = null, open = false, mine = null;
   let waiting = 3; // the first answers still to come: the election, the link, and this browser's own sign-up
   let sending = false;
+  let shownJobs = ""; // the jobs in the form on screen
   let jobs = {}, block = "grass"; // picked so far
 
   function say(text, isProblem) {
@@ -49,7 +50,8 @@
       console.warn("Sign-up: refused", err);
       sending = button.disabled = false;
       draw();
-      say("Not sent (" + reason(err) + "). Sign-ups may have just closed.", true);
+      // When the connection drops before the answer arrives, Firebase sends the form again and the second one is refused.
+      if (!mine) say("Not sent (" + reason(err) + "). Sign-ups may have just closed.", true);
     }).finally(function () { clearTimeout(slow); });
   }
 
@@ -81,6 +83,10 @@
     }
     if (!open || !election || election.stage !== "setup") { say("Sign-ups are closed."); return redraw(view); }
     if (!inOrder(election.jobs).length) { say("There are no jobs to run for yet. Try again later."); return redraw(view); }
+    // Keep the form that is on screen while the jobs are the same. A redraw closes the keyboard on a phone.
+    const nowJobs = JSON.stringify(election.jobs);
+    if (document.getElementById("send") && nowJobs === shownJobs) return;
+    shownJobs = nowJobs;
     say("Fill this in to run. You can send it once, so check it first.");
     redraw(view, signupForm());
   }
@@ -90,9 +96,11 @@
     let first = true;
     db.ref(DB + "/" + path).on("value", function (snap) {
       if (first) { first = false; waiting -= 1; }
+      if (!waiting) clearTimeout(slow);
       take(snap.val());
       draw();
     }, function (err) {
+      clearTimeout(slow);
       console.warn("Sign-up: can't read " + path, err);
       say("Could not load the form (" + reason(err) + ").", true);
     });
@@ -109,6 +117,7 @@
     console.error("Sign-up: Firebase did not start", e);
     return say("Could not load. Check your connection and reload the page.", true);
   }
+  const slow = setTimeout(function () { say(SLOW, true); }, 10000);
   watch("election", function (v) { election = v; });
   watch("signupLink/" + key, function (v) { open = v === true; });
   watch("signups/" + id, function (v) { mine = v; });

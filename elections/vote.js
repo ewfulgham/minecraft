@@ -6,6 +6,7 @@
   let code = "", voter = "", step = "code"; // step: "code", then "ballot", then "done"
   let picks = {}; // { job id: candidate id }
   let seen = ""; // the stage and round on screen, to notice when a new vote starts
+  let mark = null; // the "this code has voted" mark we follow
 
   function say(text, isProblem) {
     note.textContent = text;
@@ -24,6 +25,7 @@
     if (!wanted) return say("That is not a full code. It looks like GOLD-7K2P9X.", true);
     const round = election.round;
     say("Checking your code");
+    const slow = setTimeout(function () { say(SLOW, true); }, 10000);
     Promise.all([db.ref(DB + "/voters/" + wanted).once("value"), db.ref(DB + "/voted/" + round + "/" + wanted).once("value")]).then(function ([who, used]) {
       if (!election || election.stage !== "voting" || election.round !== round) return; // it changed while we waited
       if (!who.val()) return say("That code is not on the list. Check it, or ask for a new one.", true);
@@ -31,31 +33,58 @@
       code = wanted;
       voter = who.val().name;
       step = "ballot";
+      followMark();
       draw();
     }, function (err) {
       console.warn("Election: code not checked", err);
       say("Could not check the code (" + reason(err) + "). Try again.", true);
-    });
+    }).finally(function () { clearTimeout(slow); });
+  }
+
+  // If the admin erases the votes, this voter has to vote again. A phone that slept through it sees only that the mark is gone.
+  function followMark() {
+    unfollowMark();
+    mark = db.ref(DB + "/voted/" + election.round + "/" + code);
+    mark.on("value", function (snap) {
+      if (step !== "done" || snap.val()) return;
+      step = "code";
+      picks = {};
+      draw();
+      say("The votes were erased, so your vote is gone too. Please vote again.", true);
+    }, function (err) { console.warn("Election: can't follow the vote", err); });
+  }
+  function unfollowMark() {
+    if (mark) mark.off();
+    mark = null;
   }
 
   function castVote() {
-    const jobs = ballotJobs(election);
-    const missing = jobs.filter(function (j) { return !picks[j.id]; });
-    if (missing.length) return say("Pick someone for " + missing.map(function (j) { return j.name; }).join(" and ") + " first.", true);
-    const names = jobs.map(function (j) { return j.name + ": " + j.candidates.find(function (c) { return c.id === picks[j.id]; }).name; });
-    if (!confirm("Your vote:\n\n" + names.join("\n") + "\n\nYou can't change it later. Send it?")) return;
+    // Only jobs and candidates that still exist count as picked.
+    const chosen = ballotJobs(election).map(function (j) { return { job: j, pick: j.candidates.find(function (c) { return c.id === picks[j.id]; }) }; });
+    const missing = chosen.filter(function (x) { return !x.pick; });
+    if (missing.length) return say("Pick someone for " + missing.map(function (x) { return x.job.name; }).join(" and ") + " first.", true);
+    if (!confirm("Your vote:\n\n" + chosen.map(function (x) { return x.job.name + ": " + x.pick.name; }).join("\n") + "\n\nYou can't change it later. Send it?")) return;
+    const ballot = Object.fromEntries(chosen.map(function (x) { return [x.job.id, x.pick.id]; })), votedPath = "voted/" + election.round + "/" + code, sentIn = seen;
     const button = document.getElementById("cast");
     button.disabled = true;
     say("Sending your vote");
     const slow = setTimeout(function () { say("Still sending. Check your connection and keep this page open."); }, 8000);
     // Both are saved together or not at all. The rules refuse one without the other.
-    db.ref(DB).update({ ["ballots/" + election.round + "/" + code]: picks, ["voted/" + election.round + "/" + code]: true }).then(function () {
+    db.ref(DB).update({ ["ballots/" + election.round + "/" + code]: ballot, [votedPath]: true }).then(function () {
       step = "done";
       draw();
     }, function (err) {
       console.warn("Election: vote refused", err);
-      button.disabled = false;
-      say("Your vote was not saved (" + reason(err) + "). The code may be used already, or voting just ended.", true);
+      // When the connection drops before the answer arrives, Firebase sends the vote again and the second one is refused. So look first.
+      return db.ref(DB + "/" + votedPath).once("value").then(function (snap) { return snap.val() === true; }, function () { return false; }).then(function (saved) {
+        if (saved) {
+          if (seen === sentIn) step = "done"; // not when a runoff opened in the meantime
+          draw();
+          return say("This code's vote is saved. If you didn't send it, tell the person who runs the election.");
+        }
+        button.disabled = false;
+        say("Your vote was not saved (" + reason(err) + "). The code may be used already, or voting just ended.", true);
+      });
     }).finally(function () { clearTimeout(slow); });
   }
 
@@ -125,16 +154,20 @@
   code = cleanCode(location.hash);
   if (code) history.replaceState(null, "", location.pathname);
 
+  const slow = setTimeout(function () { say(SLOW, true); }, 10000);
   db.ref(DB + "/election").on("value", function (snap) {
+    clearTimeout(slow);
     election = snap.val();
     const now = election ? election.stage + " " + election.round : "";
     if (now !== seen) { // a new stage or round: everyone starts at the code again
       seen = now;
+      unfollowMark();
       step = "code";
       picks = {};
     }
     draw();
   }, function (err) {
+    clearTimeout(slow);
     console.warn("Election: not readable", err);
     say("Could not load the election (" + reason(err) + ").", true);
   });
