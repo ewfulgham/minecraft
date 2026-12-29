@@ -98,6 +98,8 @@
     });
   }
 
+  // A newer link opened in this tab changes only the part after the #, and the browser doesn't reload for that. So reload here.
+  window.addEventListener("hashchange", function () { location.reload(); });
   if (!/^[A-Z]{3,8}-[A-Z0-9]{6}$/.test(key)) return say("This link is not complete. Ask for the link again.", true);
   id = browserId();
   if (!id) return say("This browser can't remember that you signed up, so the form is off. Open the link in Safari or Chrome.", true);

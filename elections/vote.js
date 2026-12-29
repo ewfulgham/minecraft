@@ -113,6 +113,8 @@
     redraw(view, codeForm(), ...settled);
   }
 
+  // A newer link opened in this tab changes only the part after the #, and the browser doesn't reload for that. So reload here.
+  window.addEventListener("hashchange", function () { location.reload(); });
   try {
     db = startFirebase().db;
   } catch (e) {
