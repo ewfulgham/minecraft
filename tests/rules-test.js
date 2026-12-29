@@ -66,6 +66,61 @@ cannot("helper skips to results", helper, setup, m("election/stage", "results"))
 cannot("helper replaces the whole election", helper, setup, m("election", setup.minecraft.election));
 cannot("helper writes results", helper, setup, m("election/results/r1/jpres/cone", 99));
 
+// Sign-ups: anyone with the link can send one form per browser, and only the helper and the owner see them
+const LINK = "GOLD-LLLLL5", ID = "abcdefghij0123456789abcd", ID2 = "zyxwvutsrq9876543210zyxw";
+const open = change(setup, m("signupLink/" + LINK, true));
+const form = (more) => ({ name: "Sam", jobs: { jpres: true }, pitch: "More cake", block: "gold", link: LINK, order: 1, ...more });
+const sent = E.write(rules, open, nobody, m("signups/" + ID, form()));
+is("someone with the link signs up", sent, true);
+can("sign up for two jobs, without a promise", nobody, open, m("signups/" + ID, { name: "Sam", jobs: { jpres: true, jbuild: true }, link: LINK, order: 1 }));
+can("another browser signs up", nobody, sent, m("signups/" + ID2, form()));
+cannot("same browser signs up twice", nobody, sent, m("signups/" + ID, form({ name: "Sam 2" })));
+cannot("change a sign-up later", nobody, sent, m(`signups/${ID}/name`, "Evil"));
+cannot("delete a sign-up", nobody, sent, m("signups/" + ID, null));
+cannot("mark yourself as added", nobody, sent, m(`signups/${ID}/added`, true));
+cannot("sign up as already added", nobody, open, m("signups/" + ID, form({ added: true })));
+cannot("sign up and become a candidate in one save", nobody, open, { ...m("signups/" + ID, form()), ...m("election/candidates/jpres/csix", cand("Sam", 3)) });
+cannot("sign up with a wrong link", nobody, open, m("signups/" + ID, form({ link: "GOLD-ZZZZZ9" })));
+cannot("sign up without a link", nobody, open, m("signups/" + ID, form({ link: null })));
+cannot("a number as the link", nobody, open, m("signups/" + ID, form({ link: 5 })));
+cannot("sign up while sign-ups are closed", nobody, setup, m("signups/" + ID, form()));
+for (const stage of ["voting", "counting", "results"]) cannot("sign up during " + stage, nobody, change(open, m("election/stage", stage)), m("signups/" + ID, form()));
+cannot("sign up for a made-up job", nobody, open, m("signups/" + ID, form({ jobs: { jking: true } })));
+cannot("sign up for no job", nobody, open, m("signups/" + ID, form({ jobs: null })));
+cannot("text instead of jobs", nobody, open, m("signups/" + ID, form({ jobs: "jpres" })));
+cannot("sign-up without a name", nobody, open, m("signups/" + ID, form({ name: "" })));
+cannot("sign-up with a very long name", nobody, open, m("signups/" + ID, form({ name: "x".repeat(41) })));
+cannot("sign-up with a very long promise", nobody, open, m("signups/" + ID, form({ pitch: "x".repeat(201) })));
+cannot("sign-up with an extra field", nobody, open, m("signups/" + ID, form({ votes: 5 })));
+cannot("sign-up with a short id", nobody, open, m("signups/abc", form()));
+for (const [name, who] of [["visitor", nobody], ["stranger", other], ["fake owner", pretender]]) {
+  reads(name + " lists the sign-ups", who, sent, "minecraft/signups", false);
+  reads(name + " lists the link", who, sent, "minecraft/signupLink", false);
+  cannot(name + " opens sign-ups", who, setup, m("signupLink/" + LINK, true));
+  cannot(name + " closes sign-ups", who, open, m("signupLink", null));
+}
+reads("a browser sees its own sign-up", nobody, sent, "minecraft/signups/" + ID, true);
+reads("someone with the link sees that it works", nobody, sent, "minecraft/signupLink/" + LINK, true);
+reads("helper lists the sign-ups", helper, sent, "minecraft/signups", true);
+reads("helper sees the link", helper, sent, "minecraft/signupLink", true);
+can("helper opens sign-ups", helper, setup, m("signupLink", { [LINK]: true }));
+can("helper closes sign-ups", helper, open, m("signupLink", null));
+cannot("helper sets a link that is easy to guess", helper, setup, m("signupLink", { A: true }));
+const added = E.write(rules, sent, helper, { ...m("election/candidates/jpres/csix", cand("Sam", 3)), ...m(`signups/${ID}/added`, true) });
+is("helper adds a sign-up as a candidate", added, true);
+cannot("same browser signs up again after being added", nobody, added, m("signups/" + ID, form()));
+const deleted = E.write(rules, sent, helper, m("signups/" + ID, null));
+is("helper deletes a sign-up", deleted, true);
+can("sign up again after the helper deleted it", nobody, deleted, m("signups/" + ID, form()));
+can("helper adds a sign-up after its other job was removed", helper, change(sent, m("election/jobs/jpres", null)), m(`signups/${ID}/added`, true));
+for (const stage of ["voting", "counting", "results"]) {
+  const db = change(sent, m("election/stage", stage));
+  cannot("helper adds a sign-up during " + stage, helper, db, { ...m("election/candidates/jpres/csix", cand("Sam", 3)), ...m(`signups/${ID}/added`, true) });
+  cannot("helper deletes a sign-up during " + stage, helper, db, m("signups/" + ID, null));
+  cannot("helper opens sign-ups during " + stage, helper, db, m("signupLink", { [LINK]: true }));
+}
+can("owner starts a new election and clears the sign-ups", owner, sent, { ...m("election", { stage: "setup", round: "r1", title: "Server election" }), ...m("signups", null), ...m("signupLink", null) });
+
 // Bad data is refused, even from the helper or the owner
 cannot("empty name", helper, setup, m("election/jobs/jcook", { name: "", order: 3 }));
 cannot("very long name", helper, setup, m("election/candidates/jpres/csix", cand("x".repeat(41), 3)));

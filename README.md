@@ -5,6 +5,7 @@ A small site for our Minecraft server. For now it runs elections. Plain HTML, CS
 ## Pages
 - `/`: front page
 - `/elections/`: candidates, voting with a code, results
+- `/elections/signup/#KEY`: form for people who want to run (only works with the link a helper sends)
 - `/elections/manage/`: set up and run an election (sign-in needed)
 
 ## How an election works
@@ -12,6 +13,10 @@ A small site for our Minecraft server. For now it runs elections. Plain HTML, CS
 2. **voting**: the helper locks the election. He can't change anything after that. Each code votes once.
 3. **counting**: the admin ends voting. No more votes are accepted while they are counted.
 4. **results**: only the totals are published. A tie can go to a runoff with the same codes.
+
+During setup a helper can open sign-ups and send the link. Each browser can send the form once, and nobody is a
+candidate until the helper presses Add. Deleting a sign-up lets that browser send the form again. A website can't
+recognize a device for certain: a private window or another browser counts as a new one.
 
 Only the admin can end voting, start a runoff, add a late voter, replace a code, or unlock. Unlocking erases every vote.
 
@@ -29,6 +34,8 @@ The tests use a small stand-in for the Firebase rules engine (`tests/rules-engin
 ## Data, under `minecraft/`
 - `managers/<account id>`: `true` for each helper
 - `election`: stage, round, title, jobs, candidates, results (everyone can read this)
+- `signupLink/<key>`: `true` while sign-ups are open
+- `signups/<browser id>`: name, jobs, promise and block, and `added` once it is on the ballot (only helpers and the admin can list these)
 - `voters/<code>`: the voter's name
 - `voted/<round>/<code>`: `true` once the code is used
 - `ballots/<round>/<code>`: the picks (only the admin can read these)

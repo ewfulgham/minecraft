@@ -17,7 +17,7 @@
     "auth/network-request-failed": "No connection. Try again."
   };
   let auth, db, user = null, role = ""; // role: "", "helper" or "owner"
-  let election = null, loaded = false, voters = {}, voted = {}, helpers = {}, people = {};
+  let election = null, loaded = false, voters = {}, voted = {}, helpers = {}, people = {}, signups = {}, signupLink = {};
   let watching = [], votedRef = null, votedRound = "";
   let pressing = false, drawLater = false, release = 0;
 
@@ -108,6 +108,7 @@
       el("section", { className: "panel" }, addForm("add-job", "New job, like President", "Add job", 40, function (name) {
         return save({ ["election/jobs/" + newId("j")]: { name: name, order: nextOrder(jobs) } }, name + " added. Now add its candidates.");
       })),
+      signupsPanel(),
       votersPanel(true, true),
       el("section", { className: "panel" }, el("h2", {}, "Lock and start voting"),
         el("p", { className: "muted" }, role === "owner" ? "Voting starts right away. The helper can't change anything after this." : "Voting starts right away. After this you can't change anything. Only the admin can."),
@@ -126,9 +127,65 @@
   function lock() {
     const todo = missing();
     if (todo.length) return say("Before you lock: " + todo.join(", ") + ".", true);
-    const count = Object.keys(voters).length;
-    if (!confirm("Lock the election with " + count + (count === 1 ? " voter" : " voters") + " and start voting?" + (role === "owner" ? "" : "\n\nYou can't undo this. Only the admin can."))) return;
+    const count = Object.keys(voters).length, waiting = waitingSignups().length;
+    if (!confirm("Lock the election with " + count + (count === 1 ? " voter" : " voters") + " and start voting?" + (waiting ? "\n\nSign-ups you have not added: " + waiting + ". They will not be on the ballot." : "") + (role === "owner" ? "" : "\n\nYou can't undo this. Only the admin can."))) return;
     save({ "election/stage": "voting" }, "Locked. Voting is open.");
+  }
+
+  // ---------- Sign-ups ----------
+
+  // Anyone with the link can ask to run, once per browser. Nobody is a candidate until someone presses Add here.
+  function openSignups() {
+    if (!inOrder(election.jobs).length) return say("Add a job first, so people have something to sign up for.", true);
+    save({ signupLink: { [newCode()]: true } }, "Sign-ups are open. Copy the link and send it.");
+  }
+  function closeSignups() {
+    if (confirm("Close sign-ups? The link stops working. If you open sign-ups again, you get a new link.")) save({ signupLink: null }, "Sign-ups are closed.");
+  }
+  function copySignupLink() {
+    const link = location.origin + "/elections/signup/#" + Object.keys(signupLink)[0];
+    navigator.clipboard.writeText(link).then(function () { say("Sign-up link copied."); }, function () { say("Could not copy. The link is " + link, true); });
+  }
+
+  // The jobs this sign-up can still be added to: not removed since, and nobody with the same name is in it already.
+  function openJobs(s) {
+    return inOrder(election.jobs).filter(function (j) {
+      return s.jobs[j.id] && !inOrder((election.candidates || {})[j.id]).some(function (c) { return c.name.toLowerCase() === s.name.toLowerCase(); });
+    });
+  }
+  function addSignup(s) {
+    const changes = { ["signups/" + s.id + "/added"]: true }, jobs = openJobs(s);
+    jobs.forEach(function (j, i) {
+      const c = { name: s.name, order: nextOrder(inOrder((election.candidates || {})[j.id])), block: s.block in BLOCKS ? s.block : "stone" };
+      if (s.pitch) c.pitch = s.pitch;
+      changes["election/candidates/" + j.id + "/" + newId("c") + i] = c;
+    });
+    save(changes, s.name + " is now a candidate for " + jobs.map(function (j) { return j.name; }).join(" and ") + ".");
+  }
+
+  function signupRow(s) {
+    const wants = inOrder(election.jobs).filter(function (j) { return s.jobs[j.id]; }).map(function (j) { return j.name; });
+    const canAdd = !s.added && openJobs(s).length > 0;
+    return el("li", { className: "voter" }, face(s.block), el("span", { className: "grow" }, el("strong", {}, s.name),
+      el("span", { className: "muted" }, wants.length ? "Wants: " + wants.join(", ") : "The job was removed."),
+      s.pitch ? el("span", { className: "muted" }, "Promise: " + s.pitch) : null,
+      !s.added && !canAdd && wants.length ? el("span", { className: "muted" }, "Someone with this name is already a candidate there.") : null),
+      s.added ? el("span", { className: "yes" }, "Added") : null,
+      canAdd ? el("button", { type: "button", ariaLabel: "Add " + s.name + " as a candidate", onclick: function () { addSignup(s); } }, "Add") : null,
+      el("button", { type: "button", className: "quiet", ariaLabel: "Delete the sign-up from " + s.name, onclick: function () {
+        if (confirm("Delete the sign-up from " + s.name + "? That person can then send the form again." + (s.added ? " The candidate stays." : ""))) save({ ["signups/" + s.id]: null }, "Sign-up deleted.");
+      } }, "Delete"));
+  }
+
+  function waitingSignups() { return inOrder(signups).filter(function (s) { return !s.added; }); }
+
+  function signupsPanel() {
+    const open = Object.keys(signupLink).length > 0, waiting = waitingSignups();
+    return el("section", { className: "panel" }, el("h2", {}, "Sign-ups" + (waiting.length ? ": " + waiting.length + " waiting" : "")),
+      el("p", { className: "muted" }, open ? "Sign-ups are open. Send the link to anyone who wants to run. Each device can send the form once." : "Open sign-ups to get a link. People fill in a form, and you decide who becomes a candidate."),
+      open ? el("div", { className: "line" }, el("button", { type: "button", className: "grow", ariaLabel: "Copy the sign-up link", onclick: copySignupLink }, "Copy link"), el("button", { type: "button", className: "quiet", onclick: closeSignups }, "Close sign-ups"))
+        : el("button", { type: "button", onclick: openSignups }, "Open sign-ups"),
+      el("ul", { className: "rows" }, ...waiting.concat(inOrder(signups).filter(function (s) { return s.added; })).map(signupRow)));
   }
 
   // ---------- Voters ----------
@@ -231,8 +288,8 @@
     save(NO_VOTES, "Unlocked. All votes are erased.");
   }
   function startNew() {
-    if (election && !confirm("Start a new election? This erases the old one: jobs, candidates, voters, votes and results.")) return;
-    save({ election: { stage: "setup", round: "r1", title: "Server election" }, voters: null, voted: null, ballots: null }, "New election ready to set up.");
+    if (election && !confirm("Start a new election? This erases the old one: jobs, candidates, sign-ups, voters, votes and results.")) return;
+    save({ election: { stage: "setup", round: "r1", title: "Server election" }, signups: null, signupLink: null, voters: null, voted: null, ballots: null }, "New election ready to set up.");
   }
 
   function resultsPanel() {
@@ -357,7 +414,7 @@
     votedRound = "";
     election = null;
     loaded = false;
-    voters = {}; voted = {}; helpers = {}; people = {};
+    voters = {}; voted = {}; helpers = {}; people = {}; signups = {}; signupLink = {};
   }
 
   function start(newRole) {
@@ -374,6 +431,8 @@
       votedRef = watch("voted/" + round, function (list) { voted = list || {}; });
     });
     watch("voters", function (v) { voters = v || {}; });
+    watch("signupLink", function (v) { signupLink = v || {}; });
+    watch("signups", function (v) { signups = v || {}; });
     if (role !== "owner") return;
     watch("managers", function (v) { helpers = v || {}; });
     db.ref("access").once("value").then(function (snap) { people = snap.val() || {}; draw(); }, function (err) { console.warn("Election: people list", err); });
