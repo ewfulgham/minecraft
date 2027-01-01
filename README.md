@@ -34,6 +34,14 @@ Test the rules after every change (needs both repos side by side):
 
 The tests use a small stand-in for the Firebase rules engine (`tests/rules-engine.js`).
 
+## After changing a script or style
+Run this before you commit, then commit the changed pages too:
+
+    node tests/stamp.js
+
+It puts a version on every script and style address, like `election.js?v=1a2b3c4d`. Browsers keep files for up to 10 minutes,
+and without the version a new page can run with an old script and come up empty.
+
 ## Data, under `minecraft/`
 - `managers/<account id>`: `true` for each helper
 - `election`: stage, round, title, jobs (with their flags), candidates, results (everyone can read this)
