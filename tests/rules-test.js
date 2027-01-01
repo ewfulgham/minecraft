@@ -76,6 +76,26 @@ cannot("helper skips to results", helper, setup, m("election/stage", "results"))
 cannot("helper replaces the whole election", helper, setup, m("election", setup.minecraft.election));
 cannot("helper writes results", helper, setup, m("election/results/r1/jpres/cone", 99));
 
+// Who is in office: everyone reads it, only the owner fills it, the helper writes only the profile text
+const leader = (more) => ({ job: "President", name: "One", order: 1, since: 1, promise: "Free cake", block: "grass", ...more });
+const office = change(setup, m("leaders/jpres", leader()));
+reads("everyone sees who is in office", nobody, office, "minecraft/leaders", true);
+for (const [stage, db] of [["setup", setup], ["results", results]]) can("owner puts a winner in office in " + stage, owner, db, m("leaders/jpres", leader({ flag: FLAG, about: "Hi" })));
+can("owner removes a leader", owner, office, m("leaders/jpres", null));
+for (const [stage, value] of [["setup", "setup"], ["voting", "voting"], ["results", "results"]]) can("helper writes a profile in " + stage, helper, change(office, m("election/stage", value)), m("leaders/jpres/about", "Built the town"));
+can("helper empties a profile", helper, change(office, m("leaders/jpres/about", "x")), m("leaders/jpres/about", null));
+cannot("helper puts someone in office", helper, office, m("leaders/jcook", leader({ name: "Me" })));
+cannot("helper replaces a leader", helper, office, m("leaders/jpres", leader({ name: "Me" })));
+cannot("helper removes a leader", helper, office, m("leaders/jpres", null));
+for (const part of ["name", "job", "promise", "since", "flag", "block", "order"]) cannot("helper changes the " + part + " of a leader", helper, office, m("leaders/jpres/" + part, part === "flag" ? FLAG : part === "since" || part === "order" ? 2 : "stone"));
+cannot("helper writes a profile for nobody", helper, office, m("leaders/jgone/about", "Hi"));
+for (const [name, who] of [["stranger", other], ["voter", nobody], ["fake owner", pretender]]) {
+  cannot(name + " writes a profile", who, office, m("leaders/jpres/about", "Evil"));
+  cannot(name + " puts someone in office", who, office, m("leaders/jcook", leader()));
+  cannot(name + " removes a leader", who, office, m("leaders", null));
+}
+for (const [name, bad] of [["a name that is too long", { name: "x".repeat(41) }], ["no name", { name: null }], ["a profile that is too long", { about: "x".repeat(501) }], ["an extra field", { email: "a@b.c" }], ["a flag from the web", { flag: "https://example.com/a.jpg" }]]) cannot("leader with " + name, owner, setup, m("leaders/jpres", leader(bad)));
+
 // Sign-ups: anyone with the link can send one form per browser, and only the helper and the owner see them
 const LINK = "GOLD-LLLLL5", ID = "abcdefghij0123456789abcd", ID2 = "zyxwvutsrq9876543210zyxw";
 const open = change(setup, m("signupLink/" + LINK, true));

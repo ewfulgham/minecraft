@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const root = path.join(__dirname, "..");
 const version = (file) => crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex").slice(0, 8);
 
-for (const page of ["index.html", "elections/index.html", "elections/signup/index.html", "elections/manage/index.html"]) {
+for (const page of fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".html"))) {
   const file = path.join(root, page), before = fs.readFileSync(file, "utf8");
   const after = before.replace(/((?:src|href)="(\/[^"?]+\.(?:js|css)))(?:\?v=[0-9a-f]+)?"/g, (all, start, asset) => start + "?v=" + version(asset) + '"');
   if (after !== before) fs.writeFileSync(file, after);

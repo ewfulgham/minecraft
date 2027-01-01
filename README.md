@@ -5,6 +5,7 @@ A small site for our Minecraft server. For now it runs elections. Plain HTML, CS
 ## Pages
 - `/`: front page
 - `/elections/`: candidates, voting with a code, results
+- `/leaders/`: who runs The Realm, with a profile for each person
 - `/elections/signup/#KEY`: form for people who want to run (only works with the link a helper sends)
 - `/elections/manage/`: set up and run an election (sign-in needed)
 
@@ -20,6 +21,10 @@ recognize a device for certain: a private window or another browser counts as a 
 
 Each job can have a flag. The manage page shrinks the picture to at most 240 by 160 and saves it with the job, as text in
 the database, so no paid file storage is needed. After the lock only the admin can change a flag. It doesn't touch the votes.
+
+After the results the admin presses "Put the winners in office". That copies each winner (name, job, flag, block, promise) to the
+leaders page, where they stay when a new election starts. A later winner replaces whoever has a job with the same name, other jobs
+stay. A helper can write the profile texts, but only the admin decides who is listed.
 
 Only the admin can end voting, start a runoff, add a late voter, replace a code, or unlock. Unlocking erases every vote.
 
@@ -45,6 +50,7 @@ and without the version a new page can run with an old script and come up empty.
 ## Data, under `minecraft/`
 - `managers/<account id>`: `true` for each helper
 - `election`: stage, round, title, jobs (with their flags), candidates, results (everyone can read this)
+- `leaders/<job id>`: who is in office, since when, and the profile text (everyone can read this)
 - `signupLink/<key>`: `true` while sign-ups are open
 - `signups/<browser id>`: name, jobs, promise and block, and `added` once it is on the ballot (only helpers and the admin can list these)
 - `voters/<code>`: the voter's name

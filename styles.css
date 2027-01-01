@@ -53,6 +53,13 @@ code { font: 0.95rem ui-monospace, Menlo, monospace; color: var(--link); }
 .face::before { content: ""; position: absolute; top: 9px; left: 5px; width: 5px; height: 5px; background: var(--edge); box-shadow: 13px 0 var(--edge), 4px 8px var(--edge), 9px 8px var(--edge); }
 .flag { flex: none; max-width: 72px; max-height: 48px; border: 3px solid var(--edge); vertical-align: middle; }
 h2:has(.flag), legend:has(.flag) { display: flex; align-items: center; gap: 0.7rem; }
+.leader { padding: 0.8rem 1rem; background: var(--panel); border: 3px solid var(--edge); }
+.leader summary { display: flex; align-items: center; gap: 0.7rem; min-height: 46px; cursor: pointer; }
+.leader summary::-webkit-details-marker { display: none; }
+.leader summary::after { content: "+"; font: 600 1.6rem/1 var(--pixel); color: var(--link); }
+.leader[open] summary::after { content: "\2212"; }
+.leader p { margin-top: 0.7rem; overflow-wrap: anywhere; white-space: pre-line; }
+.leader p .muted { display: block; }
 .track { display: block; height: 12px; margin-top: 0.3rem; background: var(--edge); }
 .bar { display: block; height: 100%; }
 label:not(.choice) { display: grid; gap: 0.25rem; font-size: 0.95rem; color: var(--muted); }
@@ -65,5 +72,6 @@ button:hover, .button:hover { background: var(--grass-dark); }
 button:disabled { background: #55504a; cursor: default; }
 .quiet { background: #55504a; font-size: 1rem; }
 .quiet:hover { background: #67615a; }
+.big + .big { margin-top: 1rem; }
 .big { display: block; width: 100%; min-height: 60px; padding: 1rem; font-size: 1.25rem; }
 :focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }

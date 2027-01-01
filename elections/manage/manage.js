@@ -17,7 +17,7 @@
     "auth/network-request-failed": "No connection. Try again."
   };
   let auth, db, user = null, role = ""; // role: "", "helper" or "owner"
-  let election = null, loaded = false, voters = {}, voted = {}, helpers = {}, people = null, signups = {}, signupLink = {};
+  let election = null, loaded = false, voters = {}, voted = {}, helpers = {}, people = null, signups = {}, signupLink = {}, leaders = {};
   let watching = [], votedRef = null, votedRound = "";
   let pressing = false, drawLater = false, release = 0, soon = 0, slow = 0;
   let drawn = ""; // the stage on screen
@@ -347,8 +347,53 @@
     save(NO_VOTES, "Unlocked. All votes are erased.");
   }
   function startNew() {
-    if (election && !confirm("Start a new election? This erases the old one: jobs, candidates, sign-ups, voters, votes and results.")) return;
+    const waiting = election && election.stage === "results" && notInOffice().length > 0;
+    if (election && !confirm("Start a new election? This erases the old one: jobs, candidates, sign-ups, voters, votes and results." + (waiting ? "\n\nThe winners are not in office yet. Once the results are gone, you can't put them there." : ""))) return;
     save({ election: { stage: "setup", round: "r1", title: "Server election" }, signups: null, signupLink: null, voters: null, voted: null, ballots: null }, "New election ready to set up.");
+  }
+
+  // ---------- Who runs The Realm ----------
+
+  function winners() { return inOrder(election.jobs).map(function (j) { return { job: j, o: outcome(election, j.id) }; }).filter(function (x) { return x.o && x.o.winner; }); }
+  function holders(job) { return inOrder(leaders).filter(function (l) { return l.job.toLowerCase() === job.name.toLowerCase(); }); }
+  // The winners who are not on the leaders page yet, or whose flag changed since.
+  function notInOffice() {
+    return winners().filter(function (x) { return !holders(x.job).some(function (l) { return sameName(l, x.o.winner) && l.flag === x.job.flag; }); });
+  }
+
+  // Copies the winners out of the election, so they stay when a new one starts. A job with the same name gets the new person, other jobs stay.
+  // Someone who wins the same job again keeps the profile text and the date.
+  function putInOffice() {
+    const list = winners(), tied = ties();
+    if (!confirm("Put the winners in office?\n\n" + list.map(function (x) { return x.job.name + ": " + x.o.winner.name; }).join("\n")
+      + (tied.length ? "\n\nStill tied, so left out: " + tied.map(function (x) { return x.job.name; }).join(", ") : "") + "\n\nThey replace whoever has those jobs now.")) return;
+    const changes = {};
+    list.forEach(function (x) { holders(x.job).forEach(function (l) { changes["leaders/" + l.id] = null; }); });
+    list.forEach(function (x) {
+      const w = x.o.winner, again = holders(x.job).find(function (l) { return sameName(l, w); });
+      const l = { job: x.job.name, name: w.name, order: x.job.order, since: again ? again.since : Date.now() };
+      if (w.block) l.block = w.block;
+      if (w.pitch) l.promise = w.pitch;
+      if (x.job.flag) l.flag = x.job.flag;
+      if (again && again.about) l.about = again.about;
+      changes["leaders/" + x.job.id] = l;
+    });
+    save(changes, "The winners are in office.");
+  }
+
+  function leadersPanel() {
+    const list = inOrder(leaders);
+    if (!list.length) return null;
+    return el("section", { className: "panel" }, el("h2", {}, "Who runs The Realm"),
+      el("p", { className: "muted" }, "Everyone can read this on the ", el("a", { href: "/leaders/" }, "leaders page"), ". Use Minecraft names, not real names."),
+      el("ul", { className: "rows" }, ...list.map(function (l) {
+        return el("li", { className: "edit" },
+          el("div", { className: "line" }, flag(l) || face(l.block), el("span", { className: "grow" }, el("strong", {}, l.name), el("span", { className: "muted" }, l.job)),
+            role === "owner" ? el("button", { type: "button", className: "quiet", ariaLabel: "Remove " + l.name + " as " + l.job, onclick: function () {
+              if (confirm("Remove " + l.name + " as " + l.job + "? The profile is erased too.")) save({ ["leaders/" + l.id]: null }, l.name + " is out of office.");
+            } }, "Remove") : null),
+          field("About " + l.name, "about-" + l.id, l.about || "", 500, "leaders/" + l.id + "/about", "Profile", true));
+      })));
   }
 
   function resultsPanel() {
@@ -360,7 +405,9 @@
           ...x.o.tied.map(function (c) { return el("button", { type: "button", className: "quiet", onclick: function () {
             if (confirm("Make " + c.name + " the winner for " + x.job.name + "?")) save({ ["election/decided/" + x.job.id]: c.id }, c.name + " wins " + x.job.name + ".");
           } }, c.name); }));
-      }));
+      }),
+      !winners().length ? null : notInOffice().length ? el("button", { type: "button", className: "big", onclick: putInOffice }, "Put the winners in office")
+        : el("p", { className: "muted" }, "The winners are in office."));
   }
 
   function helpersPanel() {
@@ -421,14 +468,16 @@
   function drawSoon() { clearTimeout(soon); soon = setTimeout(draw, 0); }
 
   function draw() {
-    drawLater = pressing || !!(election && election.stage === drawn && typing());
+    const stage = role && loaded && election ? election.stage : "";
+    drawLater = pressing || (stage === drawn && typing());
     if (drawLater) return;
-    drawn = role && loaded && election ? election.stage : "";
+    drawn = stage;
     drawAccount();
     if (!role) return redraw(view, user ? null : form);
     if (!loaded) return redraw(view);
     if (!election) {
       return redraw(view, role === "owner" ? el("section", { className: "panel" }, el("h2", {}, "No election yet"), el("button", { type: "button", className: "big", onclick: startNew }, "Start an election")) : el("p", {}, "There is no election yet. Ask the admin to start one."),
+        leadersPanel(),
         role === "owner" ? helpersPanel() : null);
     }
     const setup = election.stage === "setup", owner = role === "owner";
@@ -439,6 +488,7 @@
       ...(election.stage === "results" ? inOrder(election.jobs).map(function (j) { return resultCard(election, j); }) : []),
       election.stage === "voting" ? votersPanel(owner, false) : null,
       owner && !setup ? flagsPanel() : null,
+      leadersPanel(),
       owner ? helpersPanel() : null,
       owner ? dangerPanel() : null);
   }
@@ -491,7 +541,7 @@
     votedRound = "";
     election = null;
     loaded = false;
-    voters = {}; voted = {}; helpers = {}; people = null; signups = {}; signupLink = {};
+    voters = {}; voted = {}; helpers = {}; people = null; signups = {}; signupLink = {}; leaders = {};
   }
 
   function start(newRole) {
@@ -510,6 +560,7 @@
     watch("voters", function (v) { voters = v || {}; });
     watch("signupLink", function (v) { signupLink = v || {}; });
     watch("signups", function (v) { signups = v || {}; });
+    watch("leaders", function (v) { leaders = v || {}; });
     if (role !== "owner") return;
     watch("managers", function (v) { helpers = v || {}; });
     db.ref("access").once("value").then(function (snap) { people = snap.val() || {}; drawSoon(); }, function (err) { console.warn("Election: people list", err); });
