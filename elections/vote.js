@@ -98,7 +98,7 @@
   function ballot() {
     return el("form", { onsubmit: function (ev) { ev.preventDefault(); castVote(); } },
       ...ballotJobs(election).map(function (job) {
-        return el("fieldset", { className: "panel" }, el("legend", {}, job.name),
+        return el("fieldset", { className: "panel" }, el("legend", {}, flag(job), job.name),
           ...job.candidates.map(function (c) {
             const radio = el("input", { type: "radio", name: job.id, id: "pick-" + c.id, checked: picks[job.id] === c.id, onchange: function () { picks[job.id] = c.id; say("Hi " + voter + ". Pick one for each job."); } });
             return el("label", { className: "choice" }, radio, face(c.block), el("span", { className: "grow" }, el("strong", {}, c.name), c.pitch ? el("span", { className: "muted" }, c.pitch) : null));
@@ -110,7 +110,7 @@
   function candidateCards() {
     return inOrder(election.jobs).map(function (job) {
       const people = inOrder((election.candidates || {})[job.id]);
-      return el("section", { className: "panel" }, el("h2", {}, job.name),
+      return el("section", { className: "panel" }, el("h2", {}, flag(job), job.name),
         people.length ? el("ul", { className: "rows" }, ...people.map(function (c) {
           return el("li", {}, face(c.block), el("span", { className: "grow" }, el("strong", {}, c.name), c.pitch ? el("span", { className: "muted" }, c.pitch) : null));
         })) : el("p", { className: "muted" }, "No candidates yet."));

@@ -51,6 +51,8 @@ code { font: 0.95rem ui-monospace, Menlo, monospace; color: var(--link); }
 .yes { color: var(--link); font-weight: 700; }
 .face { position: relative; flex: none; width: 34px; height: 34px; border: 3px solid var(--edge); }
 .face::before { content: ""; position: absolute; top: 9px; left: 5px; width: 5px; height: 5px; background: var(--edge); box-shadow: 13px 0 var(--edge), 4px 8px var(--edge), 9px 8px var(--edge); }
+.flag { flex: none; max-width: 72px; max-height: 48px; border: 3px solid var(--edge); vertical-align: middle; }
+h2:has(.flag), legend:has(.flag) { display: flex; align-items: center; gap: 0.7rem; }
 .track { display: block; height: 12px; margin-top: 0.3rem; background: var(--edge); }
 .bar { display: block; height: 100%; }
 label:not(.choice) { display: grid; gap: 0.25rem; font-size: 0.95rem; color: var(--muted); }

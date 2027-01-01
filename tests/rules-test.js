@@ -49,6 +49,16 @@ const m = (p, v) => ({ ["minecraft/" + p]: v });
 
 // Setup: the helper can edit, nobody else can
 can("helper adds a job", helper, setup, m("election/jobs/jcook", { name: "Cook", order: 3 }));
+const FLAG = "data:image/jpeg;base64,/9j/4AAQ+w==", flagAt = "election/jobs/jpres/flag";
+can("helper adds a flag", helper, setup, m(flagAt, FLAG));
+can("helper removes a flag", helper, change(setup, m(flagAt, FLAG)), m(flagAt, null));
+can("owner adds a flag while people vote", owner, voting, m(flagAt, FLAG));
+for (const [stage, db] of [["voting", voting], ["counting", counting], ["results", results]]) cannot("helper adds a flag in " + stage, helper, db, m(flagAt, FLAG));
+for (const [name, who] of [["stranger", other], ["voter", nobody], ["fake owner", pretender]]) cannot(name + " adds a flag", who, setup, m(flagAt, FLAG));
+for (const [name, text] of [["a web address", "https://example.com/a.jpg"], ["an SVG", "data:image/svg+xml;base64,PHN2Zz4="], ["a web page", "data:text/html;base64,PGI+"], ["code after the picture", FLAG + '" onerror="x'], ["a second line", FLAG + "\nx"], ["an empty picture", "data:image/jpeg;base64,"], ["a number", 5], ["a huge picture", "data:image/jpeg;base64," + "A".repeat(80000)]]) {
+  cannot("flag is " + name, owner, setup, m(flagAt, text));
+}
+cannot("flag for a job that is gone", helper, setup, m("election/jobs/jgone/flag", FLAG));
 can("helper adds a candidate", helper, setup, m("election/candidates/jpres/csix", cand("Six", 3)));
 can("helper removes a job with its candidates", helper, setup, { ...m("election/jobs/jbuild", null), ...m("election/candidates/jbuild", null) });
 can("helper adds a voter", helper, setup, m("voters/WOOD-CCCCC4", { name: "Cat" }));

@@ -84,7 +84,7 @@
     if (!open || !election || election.stage !== "setup") { say("Sign-ups are closed."); return redraw(view); }
     if (!inOrder(election.jobs).length) { say("There are no jobs to run for yet. Try again later."); return redraw(view); }
     // Keep the form that is on screen while the jobs are the same. A redraw closes the keyboard on a phone.
-    const nowJobs = JSON.stringify(election.jobs);
+    const nowJobs = JSON.stringify(inOrder(election.jobs).map(function (j) { return [j.id, j.name]; }));
     if (document.getElementById("send") && nowJobs === shownJobs) return;
     shownJobs = nowJobs;
     say("Fill this in to run. You can send it once, so check it first.");

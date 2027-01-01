@@ -87,6 +87,9 @@ function face(block) {
   return f;
 }
 
+// The flag of a job, or null. It is saved as a small picture, next to the job's name.
+function flag(job) { return job.flag ? el("img", { className: "flag", src: job.flag, alt: "" }) : null; }
+
 // One job's result: the winner or the tie, and a bar for each candidate.
 function resultCard(election, job) {
   const o = outcome(election, job.id);
@@ -94,7 +97,7 @@ function resultCard(election, job) {
   const total = Math.max(1, o.rows.reduce(function (sum, r) { return sum + r.votes; }, 0));
   const headline = o.winner ? o.winner.name + " wins" + (o.picked ? " (tie broken by the admin)" : "") : "Tie: " + o.tied.map(function (t) { return t.name; }).join(" and ");
   return el("section", { className: "panel" },
-    el("h2", {}, job.name),
+    el("h2", {}, flag(job), job.name),
     el("p", { className: "headline" }, headline),
     o.round === "r1" ? null : el("p", { className: "muted" }, "Runoff result"),
     el("ul", { className: "rows" }, ...o.rows.map(function (r) {

@@ -87,6 +87,51 @@
       el("label", {}, "Block", block));
   }
 
+  // Make a picture small enough for the database: at most 240 by 160. Only this new copy is saved,
+  // so what a photo file hides inside, like the place it was taken, is gone.
+  function shrink(file) {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.src = url;
+    return img.decode().then(function () {
+      if (!img.naturalWidth || !img.naturalHeight) throw new Error("the picture has no size");
+      const scale = Math.min(240 / img.naturalWidth, 160 / img.naturalHeight);
+      const canvas = el("canvas", { width: Math.max(1, Math.round(img.naturalWidth * scale)), height: Math.max(1, Math.round(img.naturalHeight * scale)) });
+      const pen = canvas.getContext("2d");
+      pen.fillStyle = "#fff"; // a JPEG can't be see-through
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.imageSmoothingEnabled = scale < 1; // tiny pixel art keeps its sharp edges when it grows
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.85);
+    }).finally(function () { URL.revokeObjectURL(url); });
+  }
+
+  // One file picker for every job. It stays outside the part that is redrawn, or a redraw could remove it while the picker is open.
+  const flagFile = el("input", { type: "file", id: "flag-file", accept: "image/*", hidden: true });
+  document.body.append(flagFile);
+  let flagJob = null;
+  flagFile.addEventListener("change", function () {
+    const file = flagFile.files[0], job = flagJob;
+    if (!file || !job) return;
+    say("Saving");
+    shrink(file).then(function (picture) { save({ ["election/jobs/" + job.id + "/flag"]: picture }, "Flag saved for " + job.name + "."); }, function (err) {
+      console.warn("Election: flag not usable", err);
+      say("That file can't be used. Pick a picture, like a PNG or a JPEG.", true);
+    });
+  });
+
+  function flagRow(job) {
+    return el("div", { className: "line voter" }, el("span", { className: "grow" }, flag(job) || el("span", { className: "muted" }, "No flag yet")),
+      el("button", { type: "button", className: "quiet", ariaLabel: "Upload flag for " + job.name, onclick: function () {
+        flagJob = job;
+        flagFile.value = ""; // or picking the same file again does nothing
+        flagFile.click();
+      } }, "Upload flag"),
+      job.flag ? el("button", { type: "button", className: "quiet", ariaLabel: "Remove flag for " + job.name, onclick: function () {
+        if (confirm("Remove the flag for " + job.name + "?")) save({ ["election/jobs/" + job.id + "/flag"]: null }, "Flag removed.");
+      } }, "Remove flag") : null);
+  }
+
   function jobEditor(job) {
     const list = inOrder((election.candidates || {})[job.id]);
     return el("section", { className: "panel" },
@@ -94,6 +139,7 @@
         el("button", { type: "button", className: "quiet", ariaLabel: "Remove the job " + job.name, onclick: function () {
           if (confirm("Remove the job " + job.name + " and its candidates?")) save({ ["election/jobs/" + job.id]: null, ["election/candidates/" + job.id]: null, ...backToWaiting(list) }, job.name + " removed.");
         } }, "Remove job")),
+      flagRow(job),
       el("ul", { className: "rows" }, ...list.map(function (c) { return candidateEditor(job, c); })),
       addForm("add-" + job.id, "New candidate for " + job.name, "Add", 40, function (name) {
         const blocks = Object.keys(BLOCKS);
@@ -340,6 +386,10 @@
       stage === "results" ? resultsPanel() : null
     ];
   }
+  // After the lock the admin can still fix a flag. It doesn't touch the votes.
+  function flagsPanel() {
+    return el("section", { className: "panel" }, el("h2", {}, "Flags"), ...inOrder(election.jobs).flatMap(function (j) { return [el("strong", {}, j.name), flagRow(j)]; }));
+  }
   function dangerPanel() {
     return el("section", { className: "panel" }, el("h2", {}, "Start over"),
       election.stage === "setup" ? null : el("button", { type: "button", className: "quiet", onclick: unlock }, "Unlock and erase the votes"),
@@ -388,6 +438,7 @@
       ...(setup ? setupView() : []),
       ...(election.stage === "results" ? inOrder(election.jobs).map(function (j) { return resultCard(election, j); }) : []),
       election.stage === "voting" ? votersPanel(owner, false) : null,
+      owner && !setup ? flagsPanel() : null,
       owner ? helpersPanel() : null,
       owner ? dangerPanel() : null);
   }

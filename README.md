@@ -18,6 +18,9 @@ During setup a helper can open sign-ups and send the link. Each browser can send
 candidate until the helper presses Add. Deleting a sign-up lets that browser send the form again. A website can't
 recognize a device for certain: a private window or another browser counts as a new one.
 
+Each job can have a flag. The manage page shrinks the picture to at most 240 by 160 and saves it with the job, as text in
+the database, so no paid file storage is needed. After the lock only the admin can change a flag. It doesn't touch the votes.
+
 Only the admin can end voting, start a runoff, add a late voter, replace a code, or unlock. Unlocking erases every vote.
 
 ## Where the protection is
@@ -33,7 +36,7 @@ The tests use a small stand-in for the Firebase rules engine (`tests/rules-engin
 
 ## Data, under `minecraft/`
 - `managers/<account id>`: `true` for each helper
-- `election`: stage, round, title, jobs, candidates, results (everyone can read this)
+- `election`: stage, round, title, jobs (with their flags), candidates, results (everyone can read this)
 - `signupLink/<key>`: `true` while sign-ups are open
 - `signups/<browser id>`: name, jobs, promise and block, and `added` once it is on the ballot (only helpers and the admin can list these)
 - `voters/<code>`: the voter's name
